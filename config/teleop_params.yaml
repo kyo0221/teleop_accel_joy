@@ -1,0 +1,8 @@
+teleop_accel_joy:
+  ros__parameters:
+    max_linear_velocity: 1.0
+    max_angular_velocity: 1.0
+    linear_acceleration: 0.5
+    angular_acceleration: 0.5
+    axis_linear: 1
+    axis_angular: 0

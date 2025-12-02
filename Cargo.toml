@@ -1,0 +1,10 @@
+[package]
+name = "teleop_accel_joy"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rclrs = "*"
+sensor_msgs = "*"
+geometry_msgs = "*"
+anyhow = "1.0"
