@@ -8,3 +8,10 @@ rclrs = "*"
 sensor_msgs = "*"
 geometry_msgs = "*"
 anyhow = "1.0"
+
+[[bin]]
+name = "teleop_accel_joy"
+path = "src/main.rs"
+
+[package.metadata.ros]
+install_to_share = ["launch", "config"]
