@@ -602,6 +602,7 @@ dependencies = [
  "geometry_msgs",
  "rclrs",
  "sensor_msgs",
+ "std_msgs",
 ]
 
 [[package]]

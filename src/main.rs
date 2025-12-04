@@ -1,13 +1,18 @@
 mod trapezoidal_planner;
+mod button_handler;
+mod route_publisher;
 
 use anyhow::{Error, Result};
 use rclrs::*;
 use sensor_msgs::msg::Joy;
 use geometry_msgs::msg::Twist;
+use std_msgs::msg::{String as RosString, Empty};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 use trapezoidal_planner::TrapezoidalPlanner;
+use button_handler::ButtonHandler;
+use route_publisher::RoutePublisher;
 
 struct TeleopState {
     linear_planner: TrapezoidalPlanner,
@@ -16,13 +21,14 @@ struct TeleopState {
     max_angular_velocity: f64,
     axis_linear: usize,
     axis_angular: usize,
+    button_handler: ButtonHandler,
+    route_publisher: RoutePublisher,
 }
 
 fn main() -> Result<(), Error> {
     let mut executor = Context::default_from_env()?.create_basic_executor();
     let node = executor.create_node("teleop_accel_joy")?;
 
-    // Declare parameters
     let max_linear_velocity: f64 = node
         .declare_parameter("max_linear_velocity")
         .default(1.0)
@@ -59,11 +65,21 @@ fn main() -> Result<(), Error> {
         .mandatory()?
         .get();
 
-    // Create publisher for cmd_vel
+    let debounce_interval: i64 = node
+        .declare_parameter("debounce_interval")
+        .default(500)
+        .mandatory()?
+        .get();
+
     let cmd_vel_pub = node.create_publisher::<Twist>("cmd_vel")?;
     let cmd_vel_pub = Arc::new(cmd_vel_pub);
 
-    // Create worker with state
+    let cmd_route_pub = node.create_publisher::<RosString>("cmd_route")?;
+    let cmd_route_pub = Arc::new(cmd_route_pub);
+
+    let save_image_pub = node.create_publisher::<Empty>("save_image")?;
+    let save_image_pub = Arc::new(save_image_pub);
+
     let worker = node.create_worker(TeleopState {
         linear_planner: TrapezoidalPlanner::new(linear_acceleration),
         angular_planner: TrapezoidalPlanner::new(angular_acceleration),
@@ -71,9 +87,10 @@ fn main() -> Result<(), Error> {
         max_angular_velocity,
         axis_linear: axis_linear as usize,
         axis_angular: axis_angular as usize,
+        button_handler: ButtonHandler::new(debounce_interval as u64),
+        route_publisher: RoutePublisher::new(Arc::clone(&cmd_route_pub), Arc::clone(&save_image_pub)),
     });
 
-    // Create subscription for joy messages
     let _subscription = worker.create_subscription::<Joy, _>(
         "joy",
         move |state: &mut TeleopState, msg: Joy| {
@@ -91,10 +108,12 @@ fn main() -> Result<(), Error> {
 
             state.linear_planner.set_target(linear_target);
             state.angular_planner.set_target(angular_target);
+
+            state.route_publisher.update(&msg.buttons);
+            state.button_handler.update(&msg.buttons);
         },
     )?;
 
-    // Spawn a thread to publish cmd_vel at 100Hz
     let cmd_vel_pub_clone = Arc::clone(&cmd_vel_pub);
     let worker_clone = Arc::clone(&worker);
     thread::spawn(move || loop {
